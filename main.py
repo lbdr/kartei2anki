@@ -1,7 +1,7 @@
 from pathlib import Path
 import argparse
 
-from scratch import parse_latex
+from parser import parse_latex
 
 
 def main():
