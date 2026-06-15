@@ -1,48 +1,13 @@
 import re
-from pylatexenc.latexwalker import LatexCharsNode, LatexEnvironmentNode, LatexWalker
+from dataclasses import dataclass
+from pylatexenc.latexwalker import LatexCharsNode, LatexEnvironmentNode, LatexWalker, LatexNode
 
-latex = r"""
-\documentclass{kartei}
 
-\begin{document}
+@dataclass
+class Card:
+    front: str
+    back: str
 
-\begin{karte}{Hello}
-world one
-two
-this is a whole sentence
-
-three
-\end{karte}
-
-\begin{karte}{Question?}
-    \begin{itemize}
-        \item foo
-        \item bar
-    \end{itemize}
-\end{karte}
-
-\begin{karte}{Another question?}
-    foo
-    \begin{itemize}
-        \item bar
-    \end{itemize}
-\end{karte}
-\end{document}
-
-\begin{karte}{Double list?}
-    \begin{itemize}
-        \item foo
-        \item bar
-    \end{itemize}
-    \begin{itemize}
-        \item foo
-        \item bar
-    \end{itemize}
-\end{karte}
-"""
-
-w = LatexWalker(latex)
-nodelist, pos, length = w.get_latex_nodes()
 
 def find_environment_nodes_by_name(nodelist, name: str):
     environment_nodes = []
@@ -51,7 +16,10 @@ def find_environment_nodes_by_name(nodelist, name: str):
             if node.environmentname == name:
                 environment_nodes.append(node)
             else:
-                environment_nodes.extend(find_environment_nodes_by_name(node.nodelist, name))
+                environment_nodes.extend(
+                    find_environment_nodes_by_name(node.nodelist, name)
+                )
+
     return environment_nodes
 
 
@@ -66,26 +34,45 @@ def extract_items(itimize: LatexEnvironmentNode):
     return items
 
 
+def render_itemize(itemize: LatexEnvironmentNode) -> str:
+    items = extract_items(itemize)
+
+    return "<ul>" + "".join(f"<li>{item}</li>" for item in items) + "</ul>"
+
+
 def get_text(node: LatexCharsNode):
     text = str(node.chars).replace("\n", " ")
-    text = re.sub(' +', ' ', text)
+    text = re.sub(" +", " ", text)
+
     return text.strip()
 
 
-for card in find_environment_nodes_by_name(nodelist, "karte"):
-    front = card.nodelist[0].nodelist[0].chars
-    back_nodes = card.nodelist[1:]
-    print("Front:", front)
+def parse_latex(text: str) -> list[Card]:
+    w = LatexWalker(text)
+    nodelist, _, _ = w.get_latex_nodes()
 
-    back = ""
-    for n in back_nodes:
-        if isinstance(n, LatexCharsNode):
-            back += get_text(n) + " "
+    cards = []
 
-        if isinstance(n, LatexEnvironmentNode):
-            if n.environmentname == "itemize":
-                items = extract_items(n)
-                back += " ".join(items) + " "
+    for card_node in find_environment_nodes_by_name(nodelist, "karte"):
+        front = card_node.nodelist[0].nodelist[0].chars
+        back = render_nodes(card_node.nodelist)
 
-    print("Back:", back)
-    print()
+        cards.append(Card(front=front, back=back))
+
+    return cards
+
+
+def render_nodes(nodes: list[LatexNode]) -> str:
+    parts = []
+
+    for node in nodes:
+        if isinstance(node, LatexCharsNode):
+            text = get_text(node)
+            if text:
+                parts.append(text)
+
+        elif isinstance(node, LatexEnvironmentNode):
+            if node.environmentname == "itemize":
+                parts.append(render_itemize(node))
+
+    return " ".join(parts)
